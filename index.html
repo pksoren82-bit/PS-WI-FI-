@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Scanner</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+  body {
+    background: linear-gradient(135deg, #e3f2fd, #ffffff);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 24px 12px;
+  }
+  .app {
+    width: 100%;
+    max-width: 420px;
+  }
+  h1 {
+    font-size: 22px;
+    color: #1565c0;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 16px;
+  }
+  .status {
+    font-size: 13px;
+    color: #444;
+    margin-bottom: 12px;
+    min-height: 18px;
+  }
+  button#scanBtn {
+    width: 100%;
+    padding: 12px;
+    background: #2196f3;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 18px;
+    transition: background 0.2s;
+  }
+  button#scanBtn:hover { background: #1976d2; }
+  button#scanBtn:disabled { background: #90caf9; cursor: not-allowed; }
+
+  .network-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .network-card {
+    background: white;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    opacity: 0;
+    animation: fadeIn 0.4s forwards;
+  }
+  @keyframes fadeIn {
+    to { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  .network-info { flex: 1; }
+  .ssid {
+    font-size: 15px;
+    font-weight: 600;
+    color: #222;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .lock-icon { font-size: 12px; color: #888; }
+  .details {
+    font-size: 12px;
+    color: #777;
+    margin-top: 3px;
+  }
+  .signal {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 20px;
+  }
+  .bar {
+    width: 4px;
+    background: #d0d0d0;
+    border-radius: 2px;
+  }
+  .bar.active { background: #2196f3; }
+  .bar1 { height: 6px; }
+  .bar2 { height: 10px; }
+  .bar3 { height: 14px; }
+  .bar4 { height: 18px; }
+
+  .empty-state {
+    text-align: center;
+    color: #999;
+    font-size: 13px;
+    margin-top: 30px;
+  }
+  .note {
+    margin-top: 20px;
+    background: #fff8e1;
+    border: 1px solid #ffe082;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: #7a5c00;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <h1>📶 WiFi Scanner</h1>
+  <div class="subtitle">Aas-paas ke networks dekhein</div>
+
+  <button id="scanBtn" onclick="startScan()">Scan WiFi</button>
+  <div class="status" id="statusText"></div>
+
+  <div class="network-list" id="networkList"></div>
+
+  <div class="note">
+    ⚠️ Ye ek <strong>demo UI</strong> hai. Browser security ki wajah se koi
+    website real WiFi hardware access nahi kar sakti — ye list simulate ki
+    gayi hai. Real WiFi scan ke liye native Android app chahiye hoti hai.
+  </div>
+</div>
+
+<script>
+  const sampleNetworks = [
+    { ssid: "Airtel_4G_2341", security: "WPA2", band: "5 GHz", signal: 4 },
+    { ssid: "JioFiber_Home", security: "WPA3", band: "5 GHz", signal: 4 },
+    { ssid: "Cafe_Free_WiFi", security: "Open", band: "2.4 GHz", signal: 3 },
+    { ssid: "MyRouter_5G", security: "WPA2", band: "2.4 GHz", signal: 2 },
+    { ssid: "(Hidden Network)", security: "WPA2", band: "5 GHz", signal: 2 },
+    { ssid: "Neighbour_WiFi", security: "WEP", band: "2.4 GHz", signal: 1 },
+  ];
+
+  function renderBars(level) {
+    let html = '<div class="signal">';
+    for (let i = 1; i <= 4; i++) {
+      const activeClass = i <= level ? 'active' : '';
+      html += `<div class="bar bar${i} ${activeClass}"></div>`;
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderNetwork(net, index) {
+    const lock = net.security === "Open" ? "🔓" : "🔒";
+    return `
+      <div class="network-card" style="animation-delay:${index * 80}ms">
+        <div class="network-info">
+          <div class="ssid">${net.ssid} <span class="lock-icon">${lock}</span></div>
+          <div class="details">${net.security} • ${net.band}</div>
+        </div>
+        ${renderBars(net.signal)}
+      </div>
+    `;
+  }
+
+  function startScan() {
+    const btn = document.getElementById('scanBtn');
+    const status = document.getElementById('statusText');
+    const list = document.getElementById('networkList');
+
+    btn.disabled = true;
+    btn.textContent = "Scanning...";
+    status.textContent = "Networks dhoondhe ja rahe hain...";
+    list.innerHTML = "";
+
+    setTimeout(() => {
+      const shuffled = [...sampleNetworks].sort(() => Math.random() - 0.5);
+      list.innerHTML = shuffled.map((n, i) => renderNetwork(n, i)).join("");
+      status.textContent = `${shuffled.length} networks mile`;
+      btn.disabled = false;
+      btn.textContent = "Scan WiFi";
+    }, 1200);
+  }
+
+  window.onload = startScan;
+</script>
+
+</body>
+</html>
